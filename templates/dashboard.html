@@ -1,0 +1,341 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h2 text-white">Dashboard</h1>
+        <p class="text-muted mb-0">Overview of organization's IT assets and deployment status.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('main.assignments') }}" class="btn btn-red">
+            <i class="fa-solid fa-plus-circle me-2"></i>Assign Asset
+        </a>
+    </div>
+</div>
+
+<!-- Metrics Cards -->
+<div class="row g-4 mb-4">
+    <!-- Total Assets -->
+    <div class="col-6 col-md-4 col-lg-2-4">
+        <div class="stats-card highlighted">
+            <div class="stats-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+            <div class="stats-value">{{ stats.total }}</div>
+            <div class="stats-label">Total Assets</div>
+        </div>
+    </div>
+    <!-- Assigned Assets -->
+    <div class="col-6 col-md-4 col-lg-2-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-handshake"></i></div>
+            <div class="stats-value text-danger">{{ stats.assigned }}</div>
+            <div class="stats-label">Assigned</div>
+        </div>
+    </div>
+    <!-- Available Assets -->
+    <div class="col-6 col-md-4 col-lg-2-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-circle-check" style="color: var(--status-avail-text);"></i></div>
+            <div class="stats-value text-success" style="background: linear-gradient(135deg, #fff 50%, var(--status-avail-text) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">{{ stats.available }}</div>
+            <div class="stats-label">Available</div>
+        </div>
+    </div>
+    <!-- Maintenance Assets -->
+    <div class="col-6 col-md-4 col-lg-2-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-screwdriver-wrench" style="color: var(--status-maint-text);"></i></div>
+            <div class="stats-value text-warning" style="background: linear-gradient(135deg, #fff 50%, var(--status-maint-text) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">{{ stats.maintenance }}</div>
+            <div class="stats-label">Maintenance</div>
+        </div>
+    </div>
+    <!-- Retired Assets -->
+    <div class="col-6 col-md-4 col-lg-2-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-trash-can" style="color: var(--status-retired-text);"></i></div>
+            <div class="stats-value text-secondary" style="background: linear-gradient(135deg, #fff 50%, var(--status-retired-text) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">{{ stats.retired }}</div>
+            <div class="stats-label">Retired</div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Custom column layout helper for 5 cards on desktop */
+@media (min-width: 992px) {
+    .col-lg-2-4 {
+        flex: 0 0 20%;
+        max-width: 20%;
+    }
+}
+</style>
+
+<!-- Chart Section -->
+<div class="row g-4 mb-4">
+    <!-- Pie Chart (Utilization) -->
+    <div class="col-12 col-lg-6">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-chart-pie text-danger me-2"></i>Asset Status Breakdown</h5>
+            <div class="chart-container">
+                <canvas id="statusChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <!-- Bar Chart (Categories) -->
+    <div class="col-12 col-lg-6">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-chart-bar text-danger me-2"></i>Assets by Category</h5>
+            <div class="chart-container">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Lower Section: Recent activity and actions -->
+<div class="row g-4">
+    <!-- Recent Activity -->
+    <div class="col-12 col-lg-8">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-4"><i class="fa-solid fa-clock-rotate-left text-danger me-2"></i>Recent Activity</h5>
+            
+            <div class="timeline">
+                <!-- Combine assignments & returns for display -->
+                {% for assign in recent_assignments %}
+                    <div class="timeline-item">
+                        <div class="timeline-marker {% if assign.status == 'Returned' %}returned{% endif %}"></div>
+                        <div class="timeline-content">
+                            <div class="timeline-date">{{ assign.assigned_date.strftime('%b %d, %Y') }}</div>
+                            <div class="timeline-title">
+                                {% if assign.status == 'Active' %}
+                                    <span class="text-danger">Asset Checkout</span>
+                                {% else %}
+                                    <span class="text-success">Asset Checkin</span>
+                                {% endif %}
+                            </div>
+                            <div class="timeline-desc">
+                                Asset <strong><a href="{{ url_for('main.asset_detail', id=assign.asset.id) }}" class="text-white">{{ assign.asset.asset_id }}</a></strong> ({{ assign.asset.asset_name }}) 
+                                {% if assign.status == 'Active' %}
+                                    assigned to <strong><a href="{{ url_for('main.employee_detail', id=assign.employee.id) }}" class="text-white">{{ assign.employee.name }}</a></strong>
+                                {% else %}
+                                    returned by <strong><a href="{{ url_for('main.employee_detail', id=assign.employee.id) }}" class="text-white">{{ assign.employee.name }}</a></strong> on {{ assign.return_date.strftime('%b %d, %Y') if assign.return_date else 'N/A' }}
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="text-muted text-center py-4">No recent assignment activity.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Quick Access Actions / Maintenance -->
+    <div class="col-12 col-lg-4">
+        <div class="content-card mb-4">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-bolt text-danger me-2"></i>Quick Actions</h5>
+            <div class="d-grid gap-2">
+                <a href="{{ url_for('main.assets') }}?action=add" class="btn btn-secondary-dark text-start" data-bs-toggle="modal" data-bs-target="#addAssetModal">
+                    <i class="fa-solid fa-laptop-code text-danger me-2"></i>Register New Asset
+                </a>
+                <a href="{{ url_for('main.employees') }}" class="btn btn-secondary-dark text-start">
+                    <i class="fa-solid fa-user-plus text-danger me-2"></i>Add Employee
+                </a>
+                <a href="{{ url_for('main.maintenance') }}" class="btn btn-secondary-dark text-start">
+                    <i class="fa-solid fa-screwdriver-wrench text-danger me-2"></i>Log Maintenance Issue
+                </a>
+                <a href="{{ url_for('main.reports') }}" class="btn btn-secondary-dark text-start">
+                    <i class="fa-solid fa-file-invoice text-danger me-2"></i>View Inventory Reports
+                </a>
+            </div>
+        </div>
+
+        <div class="content-card">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-wrench text-danger me-2"></i>Active Repairs</h5>
+            <ul class="list-group list-group-flush bg-transparent">
+                {% for repair in recent_repairs if repair.status == 'Under Repair' %}
+                    <li class="list-group-item bg-transparent border-dark px-0 text-white d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold">{{ repair.asset.asset_id }}</div>
+                            <small class="text-muted">{{ repair.issue_description }}</small>
+                        </div>
+                        <span class="badge bg-warning text-dark">In Shop</span>
+                    </li>
+                {% else %}
+                    <li class="list-group-item bg-transparent text-muted text-center py-3 px-0 border-0">No active maintenance tickets.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Modal from Quick Actions (Add Asset) -->
+<div class="modal fade" id="addAssetModal" tabindex="-1" aria-labelledby="addAssetModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form action="{{ url_for('main.assets') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addAssetModalLabel"><i class="fa-solid fa-laptop text-danger me-2"></i>Register New Asset</h5>
+                    <button type="button" class="btn-close" data-bs-close="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="asset_id" class="form-label">Asset ID</label>
+                            <input type="text" class="form-control" id="asset_id" name="asset_id" placeholder="AST101" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="serial_number" class="form-label">Serial Number</label>
+                            <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="SN987654" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="asset_name" class="form-label">Asset Name</label>
+                            <input type="text" class="form-control" id="asset_name" name="asset_name" placeholder="Dell Latitude 5440" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="category" class="form-label">Category</label>
+                            <select class="form-select" id="category" name="category" required>
+                                <option value="" disabled selected>Select Category</option>
+                                <option value="Laptop">Laptop</option>
+                                <option value="Desktop">Desktop</option>
+                                <option value="Monitor">Monitor</option>
+                                <option value="Printer">Printer</option>
+                                <option value="Router">Router</option>
+                                <option value="Switch">Switch</option>
+                                <option value="Mobile Device">Mobile Device</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="status" class="form-label">Status</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="Available" selected>Available</option>
+                                <option value="Maintenance">Maintenance</option>
+                                <option value="Retired">Retired</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="brand" class="form-label">Brand</label>
+                            <input type="text" class="form-control" id="brand" name="brand" placeholder="Dell" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="model" class="form-label">Model</label>
+                            <input type="text" class="form-control" id="model" name="model" placeholder="Latitude 5440" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="purchase_date" class="form-label">Purchase Date</label>
+                            <input type="date" class="form-control" id="purchase_date" name="purchase_date" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Save Asset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Status Data
+    const statusLabels = {{ status_data.keys() | list | tojson }};
+    const statusValues = {{ status_data.values() | list | tojson }};
+    
+    // Category Data
+    const categoryLabels = {{ categories_data.keys() | list | tojson }};
+    const categoryValues = {{ categories_data.values() | list | tojson }};
+    
+    // Colors aligning with status colors in CSS
+    const statusColors = {
+        'Available': '#2ec4b6',
+        'Assigned': '#e63946',
+        'Maintenance': '#f39c12',
+        'Retired': '#6c757d'
+    };
+    
+    const pieColors = statusLabels.map(label => statusColors[label] || '#999');
+
+    // Render Status Pie Chart
+    const ctxStatus = document.getElementById('statusChart').getContext('2d');
+    new Chart(ctxStatus, {
+        type: 'pie',
+        data: {
+            labels: statusLabels,
+            datasets: [{
+                data: statusValues,
+                backgroundColor: pieColors,
+                borderColor: '#161822',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#9fa6b2',
+                        font: {
+                            family: 'Outfit',
+                            size: 12
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Render Category Bar Chart
+    const ctxCategory = document.getElementById('categoryChart').getContext('2d');
+    new Chart(ctxCategory, {
+        type: 'bar',
+        data: {
+            labels: categoryLabels,
+            datasets: [{
+                label: 'Asset Count',
+                data: categoryValues,
+                backgroundColor: 'rgba(230, 57, 70, 0.75)',
+                borderColor: '#e63946',
+                borderWidth: 1,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    grid: {
+                        color: '#282c3f'
+                    },
+                    ticks: {
+                        color: '#9fa6b2',
+                        font: {
+                            family: 'Outfit'
+                        },
+                        stepSize: 1
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        color: '#9fa6b2',
+                        font: {
+                            family: 'Outfit'
+                        }
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

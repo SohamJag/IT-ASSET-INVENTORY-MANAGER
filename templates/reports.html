@@ -1,0 +1,207 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h2 text-white">Inventory Reports</h1>
+        <p class="text-muted mb-0">Export dataset details, analyze department allocations, and view asset utilization rates.</p>
+    </div>
+    <a href="{{ url_for('main.export_csv') }}" class="btn btn-red">
+        <i class="fa-solid fa-file-csv me-2"></i>Export Inventory CSV
+    </a>
+</div>
+
+<!-- Utilization metrics -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="stats-card text-center">
+            <h6 class="stats-label">Asset Utilization Rate</h6>
+            <div class="stats-value text-danger mt-2">{{ utilization_rate }}%</div>
+            <div class="progress bg-dark border border-dark mt-3" style="height: 10px; border-radius: 5px;">
+                <div class="progress-bar bg-danger" role="progressbar" style="width: {{ utilization_rate }}%" aria-valuenow="{{ utilization_rate }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+            <p class="text-muted small mt-2 mb-0">Percentage of total assets currently assigned to employees.</p>
+        </div>
+    </div>
+    
+    <div class="col-12 col-md-4">
+        <div class="stats-card">
+            <h6 class="stats-label mb-3">Deployment Summary</h6>
+            <ul class="list-group list-group-flush bg-transparent">
+                <li class="list-group-item bg-transparent border-dark px-0 text-white d-flex justify-content-between">
+                    <span>Assigned Assets</span>
+                    <span class="fw-bold">{{ stats.assigned }}</span>
+                </li>
+                <li class="list-group-item bg-transparent border-dark px-0 text-white d-flex justify-content-between">
+                    <span>Available Assets</span>
+                    <span class="fw-bold text-success">{{ stats.available }}</span>
+                </li>
+                <li class="list-group-item bg-transparent border-dark px-0 text-white d-flex justify-content-between">
+                    <span>Under Maintenance</span>
+                    <span class="fw-bold text-warning">{{ stats.maintenance }}</span>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="stats-card">
+            <h6 class="stats-label mb-3">Retirement Rate</h6>
+            {% set retire_rate = ((stats.retired / stats.total) * 100) | round(2) if stats.total > 0 else 0 %}
+            <div class="stats-value text-muted mt-1">{{ stats.retired }} <span class="fs-6 text-muted">devices</span></div>
+            <div class="text-white small mt-2">Retire Rate: <span class="fw-bold text-muted">{{ retire_rate }}%</span></div>
+            <p class="text-muted small mt-2 mb-0">Devices permanently retired out of rotation due to end-of-life status.</p>
+        </div>
+    </div>
+</div>
+
+<!-- Department allocation breakdown -->
+<div class="row g-4 mb-4">
+    <!-- Department Chart -->
+    <div class="col-12 col-lg-8">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-chart-simple text-danger me-2"></i>Assets Allocated Per Department</h5>
+            <div class="chart-container" style="height: 320px;">
+                <canvas id="deptChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Department allocation table list -->
+    <div class="col-12 col-lg-4">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-building text-danger me-2"></i>Allocation Details</h5>
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Department</th>
+                            <th class="text-end">Active Assets</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for dept, count in dept_data.items() %}
+                            <tr>
+                                <td class="fw-bold">{{ dept }}</td>
+                                <td class="text-end fw-bold text-danger">{{ count }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="2" class="text-muted text-center py-4">No active allocations found.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Full Inventory Overview Table -->
+<div class="content-card mb-4">
+    <h5 class="card-title text-white mb-3"><i class="fa-solid fa-table text-danger me-2"></i>Inventory Export Preview</h5>
+    
+    <div class="table-responsive">
+        <table class="table custom-table" style="font-size: 0.85rem;">
+            <thead>
+                <tr>
+                    <th>Asset ID</th>
+                    <th>Asset Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Model</th>
+                    <th>Serial Number</th>
+                    <th>Purchase Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asset in assets %}
+                    <tr>
+                        <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=asset.id) }}" class="text-danger">{{ asset.asset_id }}</a></td>
+                        <td>{{ asset.asset_name }}</td>
+                        <td>{{ asset.category }}</td>
+                        <td>{{ asset.brand }}</td>
+                        <td>{{ asset.model }}</td>
+                        <td><code>{{ asset.serial_number }}</code></td>
+                        <td>{{ asset.purchase_date.strftime('%Y-%m-%d') }}</td>
+                        <td>
+                            {% if asset.status == 'Available' %}
+                                <span class="badge bg-success" style="opacity: 0.9;">Available</span>
+                            {% elif asset.status == 'Assigned' %}
+                                <span class="badge bg-danger" style="opacity: 0.9;">Assigned</span>
+                            {% elif asset.status == 'Maintenance' %}
+                                <span class="badge bg-warning text-dark" style="opacity: 0.9;">Maintenance</span>
+                            {% else %}
+                                <span class="badge bg-secondary" style="opacity: 0.9;">Retired</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Department Data
+    const deptLabels = {{ dept_data.keys() | list | tojson }};
+    const deptValues = {{ dept_data.values() | list | tojson }};
+
+    // Render Department Horizontal Bar Chart
+    const ctxDept = document.getElementById('deptChart').getContext('2d');
+    new Chart(ctxDept, {
+        type: 'bar',
+        data: {
+            labels: deptLabels,
+            datasets: [{
+                label: 'Assigned Assets',
+                data: deptValues,
+                backgroundColor: 'rgba(230, 57, 70, 0.75)',
+                borderColor: '#e63946',
+                borderWidth: 1,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            indexAxis: 'y', // Makes it horizontal
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        color: '#282c3f'
+                    },
+                    ticks: {
+                        color: '#9fa6b2',
+                        font: {
+                            family: 'Outfit'
+                        },
+                        stepSize: 1
+                    }
+                },
+                y: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        color: '#9fa6b2',
+                        font: {
+                            family: 'Outfit'
+                        }
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

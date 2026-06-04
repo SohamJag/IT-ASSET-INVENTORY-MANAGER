@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+
+{% block title %}Maintenance Tracking | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="h2 text-white">Maintenance Tracking</h1>
+    <p class="text-muted">Track device repairs, log hardware issues, record vendor services, and trace maintenance costs.</p>
+</div>
+
+<!-- Cost Summary and Statistics -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="stats-card highlighted">
+            <div class="stats-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+            <div class="stats-value text-danger">${{ "%.2f"|format(total_cost) }}</div>
+            <div class="stats-label">Total Repair Costs</div>
+        </div>
+    </div>
+    
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-screwdriver-wrench"></i></div>
+            <div class="stats-value text-warning">{{ under_repair | length }}</div>
+            <div class="stats-label">Devices Currently In Shop</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="stats-card">
+            <div class="stats-icon"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="stats-value text-success">{{ completed_repairs | length }}</div>
+            <div class="stats-label">Completed Repairs</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Repair Form -->
+    <div class="col-12 col-lg-4">
+        <div class="content-card">
+            <h5 class="card-title text-white mb-4"><i class="fa-solid fa-plus-circle text-danger me-2"></i>Log Repair Ticket</h5>
+            
+            <form action="{{ url_for('main.maintenance') }}" method="POST">
+                <!-- Select Asset -->
+                <div class="mb-3">
+                    <label for="asset_id" class="form-label">Asset to Repair</label>
+                    <select class="form-select" id="asset_id" name="asset_id" required>
+                        <option value="" disabled {% if not request.args.get('asset_id') %}selected{% endif %}>Select Device...</option>
+                        {% for asset in sendable_assets %}
+                            <option value="{{ asset.id }}" {% if request.args.get('asset_id')|int == asset.id %}selected{% endif %}>
+                                {{ asset.asset_id }} - {{ asset.brand }} {{ asset.model }} ({% if asset.status == 'Assigned' %}Assigned{% else %}Available{% endif %})
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text text-muted small">Note: If device is currently assigned, checking it into repair will automatically return the asset.</div>
+                </div>
+                
+                <!-- Repair date -->
+                <div class="mb-3">
+                    <label for="repair_date" class="form-label">Repair Start Date</label>
+                    <input type="date" class="form-control" id="repair_date" name="repair_date" value="{{ today_date }}" required>
+                </div>
+                
+                <!-- Issue Description -->
+                <div class="mb-3">
+                    <label for="issue_description" class="form-label">Issue Description</label>
+                    <textarea class="form-control" id="issue_description" name="issue_description" rows="3" placeholder="Describe screen flickering, boot loop, keyboard damage..." required></textarea>
+                </div>
+                
+                <!-- Vendor -->
+                <div class="mb-3">
+                    <label for="vendor" class="form-label">Vendor / Repair Center</label>
+                    <input type="text" class="form-control" id="vendor" name="vendor" placeholder="e.g. Dell Support, Apple Care" required>
+                </div>
+                
+                <!-- Cost -->
+                <div class="mb-4">
+                    <label for="cost" class="form-label">Repair Cost ($)</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-dark border-dark text-muted">$</span>
+                        <input type="number" step="0.01" min="0" class="form-control" id="cost" name="cost" placeholder="0.00" required>
+                    </div>
+                </div>
+                
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-red">
+                        <i class="fa-solid fa-wrench me-2"></i>Send to Shop
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Right Column: Repairs lists -->
+    <div class="col-12 col-lg-8">
+        <!-- Active repairs -->
+        <div class="content-card mb-4">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-clock text-danger me-2"></i>Active Repairs</h5>
+            
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Asset ID</th>
+                            <th>Issue Details</th>
+                            <th>Vendor</th>
+                            <th>Sent Date</th>
+                            <th>Cost</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in under_repair %}
+                            <tr>
+                                <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=record.asset.id) }}" class="text-danger">{{ record.asset.asset_id }}</a></td>
+                                <td>
+                                    <div class="fw-bold text-white">{{ record.asset.asset_name }}</div>
+                                    <small class="text-muted">{{ record.issue_description }}</small>
+                                </td>
+                                <td>{{ record.vendor }}</td>
+                                <td>{{ record.repair_date.strftime('%b %d, %Y') }}</td>
+                                <td class="fw-bold">${{ "%.2f"|format(record.cost) }}</td>
+                                <td class="text-end">
+                                    <!-- Complete Repair -->
+                                    <form action="{{ url_for('main.complete_maintenance', id=record.id) }}" method="POST" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-red py-1 px-3">
+                                            <i class="fa-solid fa-circle-check me-1"></i>Resolve
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="6" class="text-muted text-center py-4">No active repair tickets. All assets are online.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Completed repairs -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-history text-danger me-2"></i>Repair Logs History</h5>
+            
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Asset ID</th>
+                            <th>Issue Description</th>
+                            <th>Vendor</th>
+                            <th>Repair Date</th>
+                            <th>Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in completed_repairs %}
+                            <tr>
+                                <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=record.asset.id) }}" class="text-danger">{{ record.asset.asset_id }}</a></td>
+                                <td>{{ record.issue_description }}</td>
+                                <td>{{ record.vendor }}</td>
+                                <td>{{ record.repair_date.strftime('%b %d, %Y') }}</td>
+                                <td class="fw-bold text-success">${{ "%.2f"|format(record.cost) }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="text-muted text-center py-4">No completed repair history log found.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

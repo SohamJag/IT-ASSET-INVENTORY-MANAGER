@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ employee.name }} | Employee Profile | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('main.employees') }}" class="text-danger">Employees</a></li>
+            <li class="breadcrumb-item active text-white" aria-current="page">{{ employee.name }}</li>
+        </ol>
+    </nav>
+    <div class="d-flex justify-content-between align-items-center">
+        <!-- Name banner -->
+        <div class="d-flex align-items-center gap-3">
+            {% set names = employee.name.split(' ') %}
+            {% set initials = (names[0][0] | default('')) + (names[1][0] | default('')) %}
+            <div class="profile-avatar fs-2" style="width: 60px; height: 60px;">
+                {{ initials | upper }}
+            </div>
+            <div>
+                <h1 class="h2 text-white mb-0">{{ employee.name }}</h1>
+                <span class="text-danger small font-monospace fw-bold">{{ employee.employee_id }}</span>
+            </div>
+        </div>
+        
+        <div class="d-flex gap-2">
+            <button class="btn btn-secondary-dark" data-bs-toggle="modal" data-bs-target="#editEmployeeModal">
+                <i class="fa-solid fa-user-pen me-2"></i>Edit Profile
+            </button>
+            <button class="btn btn-outline-red" data-bs-toggle="modal" data-bs-target="#deleteEmployeeModal">
+                <i class="fa-solid fa-trash me-2"></i>Delete Employee
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Specs -->
+    <div class="col-12 col-lg-4">
+        <div class="content-card h-100">
+            <h5 class="card-title text-white mb-4"><i class="fa-solid fa-address-card text-danger me-2"></i>Contact Information</h5>
+            
+            <div class="d-grid gap-3">
+                <div class="spec-item">
+                    <div class="spec-label">Employee ID</div>
+                    <div class="spec-value font-monospace text-danger">{{ employee.employee_id }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Department</div>
+                    <div class="spec-value">{{ employee.department }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Email</div>
+                    <div class="spec-value text-truncate"><a href="mailto:{{ employee.email }}" class="text-white">{{ employee.email }}</a></div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Phone Number</div>
+                    <div class="spec-value">{{ employee.phone }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Profile Created</div>
+                    <div class="spec-value">{{ employee.created_at.strftime('%B %d, %Y') if employee.created_at else 'N/A' }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Active and History tables -->
+    <div class="col-12 col-lg-8">
+        <!-- Active Assignments -->
+        <div class="content-card mb-4">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-laptop text-danger me-2"></i>Currently Assigned Assets</h5>
+            
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Asset ID</th>
+                            <th>Asset Name</th>
+                            <th>Category</th>
+                            <th>Assigned Date</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assign in active_assignments %}
+                            <tr>
+                                <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=assign.asset.id) }}" class="text-danger">{{ assign.asset.asset_id }}</a></td>
+                                <td>{{ assign.asset.asset_name }}</td>
+                                <td>{{ assign.asset.category }}</td>
+                                <td>{{ assign.assigned_date.strftime('%b %d, %Y') }}</td>
+                                <td class="text-end">
+                                    <!-- Return Button -->
+                                    <form action="{{ url_for('main.return_asset', id=assign.id) }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="return_date" value="{{ today_date }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-red py-1 px-3">
+                                            <i class="fa-solid fa-arrow-turn-down-left me-1"></i>Return Asset
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="text-muted text-center py-4">No assets currently assigned.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- History -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-clock-rotate-left text-danger me-2"></i>Returned Assets History</h5>
+            
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Asset ID</th>
+                            <th>Asset Name</th>
+                            <th>Assigned Date</th>
+                            <th>Return Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assign in history_assignments %}
+                            <tr>
+                                <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=assign.asset.id) }}" class="text-danger">{{ assign.asset.asset_id }}</a></td>
+                                <td>{{ assign.asset.asset_name }}</td>
+                                <td>{{ assign.assigned_date.strftime('%b %d, %Y') }}</td>
+                                <td class="text-success">{{ assign.return_date.strftime('%b %d, %Y') if assign.return_date else 'N/A' }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="text-muted text-center py-4">No returned asset records found.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Employee Modal -->
+<div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-labelledby="editEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form action="{{ url_for('main.edit_employee', id=employee.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editEmployeeModalLabel"><i class="fa-solid fa-user-pen text-danger me-2"></i>Edit Employee Profile</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="name" class="form-label">Full Name</label>
+                            <input type="text" class="form-control" id="name" name="name" value="{{ employee.name }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="employee_id_static" class="form-label">Employee ID</label>
+                            <input type="text" class="form-control bg-dark border-dark text-muted" id="employee_id_static" value="{{ employee.employee_id }}" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="department" class="form-label">Department</label>
+                            <select class="form-select" id="department" name="department" required>
+                                <option value="IT Department" {% if employee.department == 'IT Department' %}selected{% endif %}>IT Department</option>
+                                <option value="HR Department" {% if employee.department == 'HR Department' %}selected{% endif %}>HR Department</option>
+                                <option value="Finance Department" {% if employee.department == 'Finance Department' %}selected{% endif %}>Finance Department</option>
+                                <option value="Engineering" {% if employee.department == 'Engineering' %}selected{% endif %}>Engineering</option>
+                                <option value="Sales" {% if employee.department == 'Sales' %}selected{% endif %}>Sales</option>
+                                <option value="Marketing" {% if employee.department == 'Marketing' %}selected{% endif %}>Marketing</option>
+                                <option value="Operations" {% if employee.department == 'Operations' %}selected{% endif %}>Operations</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label for="email" class="form-label">Email Address</label>
+                            <input type="email" class="form-control" id="email" name="email" value="{{ employee.email }}" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="phone" class="form-label">Phone Number</label>
+                            <input type="text" class="form-control" id="phone" name="phone" value="{{ employee.phone }}" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Save Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Employee Modal -->
+<div class="modal fade" id="deleteEmployeeModal" tabindex="-1" aria-labelledby="deleteEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <form action="{{ url_for('main.delete_employee', id=employee.id) }}" method="POST">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title" id="deleteEmployeeModalLabel"><i class="fa-solid fa-triangle-exclamation text-danger me-2"></i>Delete Profile?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <p class="text-muted">Are you absolutely sure you want to delete the employee record for <strong>{{ employee.name }}</strong>? This action is permanent.</p>
+                </div>
+                <div class="modal-footer justify-content-center border-0 p-3">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Yes, Delete</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

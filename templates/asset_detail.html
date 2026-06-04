@@ -1,0 +1,295 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ asset.asset_id }} - {{ asset.asset_name }} | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('main.assets') }}" class="text-danger">Assets</a></li>
+            <li class="breadcrumb-item active text-white" aria-current="page">{{ asset.asset_id }}</li>
+        </ol>
+    </nav>
+    <div class="d-flex justify-content-between align-items-center">
+        <h1 class="h2 text-white">{{ asset.asset_id }} <span class="fs-4 text-muted">| {{ asset.asset_name }}</span></h1>
+        <div class="d-flex gap-2">
+            <button class="btn btn-secondary-dark" data-bs-toggle="modal" data-bs-target="#editAssetModal">
+                <i class="fa-solid fa-edit me-2"></i>Edit Details
+            </button>
+            <button class="btn btn-outline-red" data-bs-toggle="modal" data-bs-target="#deleteAssetModal">
+                <i class="fa-solid fa-trash me-2"></i>Delete Asset
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Specs, History, Maintenance -->
+    <div class="col-12 col-lg-8">
+        <!-- Asset Specs -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-4"><i class="fa-solid fa-circle-info text-danger me-2"></i>Technical Specifications</h5>
+            <div class="spec-grid">
+                <div class="spec-item">
+                    <div class="spec-label">Brand</div>
+                    <div class="spec-value">{{ asset.brand }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Model</div>
+                    <div class="spec-value">{{ asset.model }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Serial Number</div>
+                    <div class="spec-value"><code>{{ asset.serial_number }}</code></div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Category</div>
+                    <div class="spec-value">{{ asset.category }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Purchase Date</div>
+                    <div class="spec-value">{{ asset.purchase_date.strftime('%B %d, %Y') }}</div>
+                </div>
+                <div class="spec-item">
+                    <div class="spec-label">Created At</div>
+                    <div class="spec-value">{{ asset.created_at.strftime('%b %d, %Y') }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Assignment History -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-4"><i class="fa-solid fa-clock-rotate-left text-danger me-2"></i>Assignment History</h5>
+            
+            <div class="timeline">
+                {% for assign in assignments %}
+                    <div class="timeline-item">
+                        <div class="timeline-marker {% if assign.status == 'Returned' %}returned{% endif %}"></div>
+                        <div class="timeline-content">
+                            <div class="timeline-date">
+                                {{ assign.assigned_date.strftime('%b %d, %Y') }}
+                                {% if assign.status == 'Returned' and assign.return_date %}
+                                    to {{ assign.return_date.strftime('%b %d, %Y') }}
+                                {% elif assign.status == 'Active' %}
+                                    - <span class="badge bg-danger">Currently Active</span>
+                                {% endif %}
+                            </div>
+                            <div class="timeline-title text-white">
+                                Assigned to <a href="{{ url_for('main.employee_detail', id=assign.employee.id) }}" class="text-danger fw-bold">{{ assign.employee.name }}</a>
+                            </div>
+                            <div class="timeline-desc text-muted">
+                                Department: {{ assign.employee.department }} | Email: {{ assign.employee.email }}
+                                {% if assign.status == 'Returned' %}
+                                    <div class="mt-1"><span class="text-success"><i class="fa-solid fa-circle-check me-1"></i>Returned</span></div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="text-muted text-center py-4">No assignment records found for this asset.</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Maintenance History -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-screwdriver-wrench text-danger me-2"></i>Maintenance Logs</h5>
+            
+            <div class="table-responsive">
+                <table class="table custom-table">
+                    <thead>
+                        <tr>
+                            <th>Repair Date</th>
+                            <th>Issue Description</th>
+                            <th>Vendor</th>
+                            <th>Cost</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in maintenance %}
+                            <tr>
+                                <td>{{ record.repair_date.strftime('%b %d, %Y') }}</td>
+                                <td>{{ record.issue_description }}</td>
+                                <td>{{ record.vendor }}</td>
+                                <td class="fw-bold">${{ "%.2f"|format(record.cost) }}</td>
+                                <td>
+                                    {% if record.status == 'Under Repair' %}
+                                        <span class="badge bg-warning text-dark">Under Repair</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Completed</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="text-muted text-center py-4">No maintenance history registered.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Status Summary & QR Code -->
+    <div class="col-12 col-lg-4">
+        <!-- Status Card -->
+        <div class="content-card text-center mb-4">
+            <h5 class="card-title text-white text-start mb-3"><i class="fa-solid fa-circle-info text-danger me-2"></i>Asset Status</h5>
+            
+            <div class="py-3">
+                {% if asset.status == 'Available' %}
+                    <div class="fs-1 text-success mb-2"><i class="fa-solid fa-circle-check"></i></div>
+                    <span class="status-badge status-available">Available</span>
+                    <p class="text-muted small mt-3 mb-0">This device is ready in stock to be assigned.</p>
+                {% elif asset.status == 'Assigned' %}
+                    <div class="fs-1 text-danger mb-2"><i class="fa-solid fa-handshake"></i></div>
+                    <span class="status-badge status-assigned">Assigned</span>
+                    
+                    {% if active_assignment and active_assignment.employee %}
+                        <div class="mt-4 p-3 bg-dark rounded border border-dark">
+                            <div class="text-muted small uppercase">Assigned To</div>
+                            <div class="fw-bold fs-5 mt-1">{{ active_assignment.employee.name }}</div>
+                            <div class="text-danger small">{{ active_assignment.employee.department }}</div>
+                            <div class="text-muted small mt-2">Checkout: {{ active_assignment.assigned_date.strftime('%b %d, %Y') }}</div>
+                            
+                            <form action="{{ url_for('main.return_asset', id=active_assignment.id) }}" method="POST" class="mt-3">
+                                <div class="input-group input-group-sm mb-2">
+                                    <span class="input-group-text bg-dark border-dark text-muted">Return Date</span>
+                                    <input type="date" class="form-control bg-dark text-white border-dark" name="return_date" value="{{ date_today }}">
+                                </div>
+                                <button type="submit" class="btn btn-red btn-sm w-100"><i class="fa-solid fa-arrow-turn-down-left me-1"></i>Return Asset</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                {% elif asset.status == 'Maintenance' %}
+                    <div class="fs-1 text-warning mb-2"><i class="fa-solid fa-screwdriver-wrench"></i></div>
+                    <span class="status-badge status-maintenance">In Maintenance</span>
+                    <p class="text-muted small mt-3 mb-0">This device is currently offline undergoing repairs.</p>
+                {% elif asset.status == 'Retired' %}
+                    <div class="fs-1 text-secondary mb-2"><i class="fa-solid fa-trash-can"></i></div>
+                    <span class="status-badge status-retired">Retired</span>
+                    <p class="text-muted small mt-3 mb-0">This device has been permanently taken out of rotation.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- QR Code Card -->
+        <div class="content-card">
+            <h5 class="card-title text-white mb-3"><i class="fa-solid fa-qrcode text-danger me-2"></i>Asset QR Label</h5>
+            <div class="qr-container">
+                <canvas id="qrCode" class="qr-canvas"></canvas>
+                <div class="mt-3 text-center">
+                    <small class="text-muted d-block">Asset Tag ID: {{ asset.asset_id }}</small>
+                    <small class="text-muted font-monospace d-block mt-1" style="font-size: 0.75rem;">{{ asset.serial_number }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Asset Modal -->
+<div class="modal fade" id="editAssetModal" tabindex="-1" aria-labelledby="editAssetModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form action="{{ url_for('main.edit_asset', id=asset.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editAssetModalLabel"><i class="fa-solid fa-pen-to-square text-danger me-2"></i>Edit Asset Information</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="asset_name" class="form-label">Asset Name</label>
+                            <input type="text" class="form-control" id="asset_name" name="asset_name" value="{{ asset.asset_name }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="category" class="form-label">Category</label>
+                            <select class="form-select" id="category" name="category" required>
+                                <option value="Laptop" {% if asset.category == 'Laptop' %}selected{% endif %}>Laptop</option>
+                                <option value="Desktop" {% if asset.category == 'Desktop' %}selected{% endif %}>Desktop</option>
+                                <option value="Monitor" {% if asset.category == 'Monitor' %}selected{% endif %}>Monitor</option>
+                                <option value="Printer" {% if asset.category == 'Printer' %}selected{% endif %}>Printer</option>
+                                <option value="Router" {% if asset.category == 'Router' %}selected{% endif %}>Router</option>
+                                <option value="Switch" {% if asset.category == 'Switch' %}selected{% endif %}>Switch</option>
+                                <option value="Mobile Device" {% if asset.category == 'Mobile Device' %}selected{% endif %}>Mobile Device</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="status" class="form-label">Status</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="Available" {% if asset.status == 'Available' %}selected{% endif %}>Available</option>
+                                <option value="Assigned" {% if asset.status == 'Assigned' %}selected{% endif %} {% if asset.status != 'Assigned' %}disabled{% endif %}>Assigned (Edit via Assignment)</option>
+                                <option value="Maintenance" {% if asset.status == 'Maintenance' %}selected{% endif %}>Maintenance</option>
+                                <option value="Retired" {% if asset.status == 'Retired' %}selected{% endif %}>Retired</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="brand" class="form-label">Brand</label>
+                            <input type="text" class="form-control" id="brand" name="brand" value="{{ asset.brand }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="model" class="form-label">Model</label>
+                            <input type="text" class="form-control" id="model" name="model" value="{{ asset.model }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="serial_number" class="form-label">Serial Number</label>
+                            <input type="text" class="form-control" id="serial_number" name="serial_number" value="{{ asset.serial_number }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="purchase_date" class="form-label">Purchase Date</label>
+                            <input type="date" class="form-control" id="purchase_date" name="purchase_date" value="{{ asset.purchase_date.strftime('%Y-%m-%d') }}" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Asset Modal -->
+<div class="modal fade" id="deleteAssetModal" tabindex="-1" aria-labelledby="deleteAssetModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <form action="{{ url_for('main.delete_asset', id=asset.id) }}" method="POST">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title" id="deleteAssetModalLabel"><i class="fa-solid fa-triangle-exclamation text-danger me-2"></i>Delete Asset?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <p class="text-muted">Are you absolutely sure you want to delete asset <strong>{{ asset.asset_id }}</strong>? This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer justify-content-center border-0 p-3">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Yes, Delete</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Generate QR Code with QRious
+    document.addEventListener("DOMContentLoaded", function() {
+        // The QR code contains the URL pointing to this specific asset's portal page
+        const assetUrl = window.location.href;
+        
+        const qr = new QRious({
+            element: document.getElementById('qrCode'),
+            value: assetUrl,
+            size: 180,
+            background: '#ffffff',
+            foreground: '#0b0c10',
+            level: 'H'
+        });
+    });
+</script>
+{% endblock %}

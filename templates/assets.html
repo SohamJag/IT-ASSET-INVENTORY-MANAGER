@@ -1,0 +1,259 @@
+{% extends 'base.html' %}
+
+{% block title %}Assets | IT Asset Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h2 text-white">Asset Management</h1>
+        <p class="text-muted mb-0">Browse, search, filter, and register IT inventory devices.</p>
+    </div>
+    <button class="btn btn-red" data-bs-toggle="modal" data-bs-target="#addAssetModal">
+        <i class="fa-solid fa-plus me-2"></i>Add Asset
+    </button>
+</div>
+
+<!-- Search & Filter Panel -->
+<div class="search-panel">
+    <form action="{{ url_for('main.assets') }}" method="GET" class="row g-3">
+        <!-- Search query -->
+        <div class="col-12 col-md-4">
+            <label for="q" class="form-label">Search Keyword</label>
+            <div class="input-group">
+                <span class="input-group-text bg-dark border-dark text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" class="form-control" id="q" name="q" value="{{ search_query }}" placeholder="Search ID, Name, Serial, Model...">
+            </div>
+        </div>
+        
+        <!-- Category Filter -->
+        <div class="col-6 col-md-2">
+            <label for="categoryFilter" class="form-label">Category</label>
+            <select class="form-select" id="categoryFilter" name="category">
+                <option value="">All Categories</option>
+                {% for category in categories %}
+                    <option value="{{ category }}" {% if selected_category == category %}selected{% endif %}>{{ category }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <!-- Status Filter -->
+        <div class="col-6 col-md-2">
+            <label for="statusFilter" class="form-label">Status</label>
+            <select class="form-select" id="statusFilter" name="status">
+                <option value="">All Statuses</option>
+                <option value="Available" {% if selected_status == 'Available' %}selected{% endif %}>Available</option>
+                <option value="Assigned" {% if selected_status == 'Assigned' %}selected{% endif %}>Assigned</option>
+                <option value="Maintenance" {% if selected_status == 'Maintenance' %}selected{% endif %}>Maintenance</option>
+                <option value="Retired" {% if selected_status == 'Retired' %}selected{% endif %}>Retired</option>
+            </select>
+        </div>
+
+        <!-- Brand Filter -->
+        <div class="col-6 col-md-2">
+            <label for="brandFilter" class="form-label">Brand</label>
+            <select class="form-select" id="brandFilter" name="brand">
+                <option value="">All Brands</option>
+                {% for brand in brands %}
+                    <option value="{{ brand }}" {% if selected_brand == brand %}selected{% endif %}>{{ brand }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <!-- Actions -->
+        <div class="col-6 col-md-2 d-flex align-items-end gap-2">
+            <button type="submit" class="btn btn-red w-100">Filter</button>
+            <a href="{{ url_for('main.assets') }}" class="btn btn-secondary-dark w-100 text-center"><i class="fa-solid fa-arrow-rotate-left"></i></a>
+        </div>
+    </form>
+</div>
+
+<!-- Assets Table -->
+<div class="content-card p-0 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table custom-table">
+            <thead>
+                <tr>
+                    <th>Asset ID</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Brand & Model</th>
+                    <th>Serial Number</th>
+                    <th>Status</th>
+                    <th>Current Assignee</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asset in assets %}
+                    {% set active_assign = asset.assignments | selectattr("status", "equalto", "Active") | first %}
+                    <tr>
+                        <td class="fw-bold"><a href="{{ url_for('main.asset_detail', id=asset.id) }}" class="text-danger">{{ asset.asset_id }}</a></td>
+                        <td>
+                            <div class="fw-bold">{{ asset.asset_name }}</div>
+                            <small class="text-muted">Purchased: {{ asset.purchase_date.strftime('%b %d, %Y') }}</small>
+                        </td>
+                        <td>{{ asset.category }}</td>
+                        <td>{{ asset.brand }} {{ asset.model }}</td>
+                        <td><code>{{ asset.serial_number }}</code></td>
+                        <td>
+                            {% if asset.status == 'Available' %}
+                                <span class="status-badge status-available">Available</span>
+                            {% elif asset.status == 'Assigned' %}
+                                <span class="status-badge status-assigned">Assigned</span>
+                            {% elif asset.status == 'Maintenance' %}
+                                <span class="status-badge status-maintenance">Maintenance</span>
+                            {% elif asset.status == 'Retired' %}
+                                <span class="status-badge status-retired">Retired</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if asset.status == 'Assigned' and active_assign and active_assign.employee %}
+                                <a href="{{ url_for('main.employee_detail', id=active_assign.employee.id) }}" class="text-white">
+                                    <i class="fa-solid fa-user me-1 text-muted"></i>{{ active_assign.employee.name }}
+                                </a>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <!-- View Details -->
+                                <a href="{{ url_for('main.asset_detail', id=asset.id) }}" class="btn-icon" title="View details">
+                                    <i class="fa-solid fa-eye"></i>
+                                </a>
+                                
+                                <!-- Contextual Checkout / Return -->
+                                {% if asset.status == 'Available' %}
+                                    <a href="{{ url_for('main.assignments') }}?asset_id={{ asset.id }}" class="btn-icon edit" title="Checkout Asset">
+                                        <i class="fa-solid fa-handshake"></i>
+                                    </a>
+                                    <a href="{{ url_for('main.maintenance') }}?asset_id={{ asset.id }}" class="btn-icon" title="Send to Maintenance">
+                                        <i class="fa-solid fa-screwdriver-wrench text-warning"></i>
+                                    </a>
+                                {% elif asset.status == 'Assigned' and active_assign %}
+                                    <button class="btn-icon delete" title="Return Asset" data-bs-toggle="modal" data-bs-target="#returnModal{{ active_assign.id }}">
+                                        <i class="fa-solid fa-arrow-turn-down-left"></i>
+                                    </a>
+                                {% endif %}
+                            </div>
+                            
+                            <!-- Inline Modal for Returning Asset -->
+                            {% if asset.status == 'Assigned' and active_assign %}
+                            <div class="modal fade text-start" id="returnModal{{ active_assign.id }}" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered modal-sm">
+                                    <div class="modal-content">
+                                        <form action="{{ url_for('main.return_asset', id=active_assign.id) }}" method="POST">
+                                            <div class="modal-header">
+                                                <h6 class="modal-title"><i class="fa-solid fa-arrow-turn-down-left text-danger me-2"></i>Return Asset</h6>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                            </div>
+                                            <div class="modal-body">
+                                                <p class="small text-muted mb-3">Return asset <strong>{{ asset.asset_id }}</strong> from employee <strong>{{ active_assign.employee.name }}</strong>?</p>
+                                                <div>
+                                                    <label for="return_date{{ active_assign.id }}" class="form-label">Return Date</label>
+                                                    <input type="date" class="form-control form-control-sm" id="return_date{{ active_assign.id }}" name="return_date" value="{{ today_date }}" required>
+                                                </div>
+                                            </div>
+                                            <div class="modal-footer p-2">
+                                                <button type="button" class="btn btn-sm btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                                                <button type="submit" class="btn btn-sm btn-red">Return Device</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-box-open fa-3x mb-3 text-muted"></i>
+                            <div>No assets found. Try adjusting filters or register a new one.</div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal for adding asset -->
+<div class="modal fade" id="addAssetModal" tabindex="-1" aria-labelledby="addAssetModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form action="{{ url_for('main.assets') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addAssetModalLabel"><i class="fa-solid fa-laptop text-danger me-2"></i>Register New Asset</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="asset_id" class="form-label">Asset ID</label>
+                            <input type="text" class="form-control" id="asset_id" name="asset_id" value="{{ next_asset_id }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="serial_number" class="form-label">Serial Number</label>
+                            <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="SN123456" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="asset_name" class="form-label">Asset Name</label>
+                            <input type="text" class="form-control" id="asset_name" name="asset_name" placeholder="Dell Latitude 5440" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="category" class="form-label">Category</label>
+                            <select class="form-select" id="category" name="category" required>
+                                <option value="" disabled selected>Select Category</option>
+                                <option value="Laptop">Laptop</option>
+                                <option value="Desktop">Desktop</option>
+                                <option value="Monitor">Monitor</option>
+                                <option value="Printer">Printer</option>
+                                <option value="Router">Router</option>
+                                <option value="Switch">Switch</option>
+                                <option value="Mobile Device">Mobile Device</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="status" class="form-label">Initial Status</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="Available" selected>Available</option>
+                                <option value="Maintenance">Maintenance</option>
+                                <option value="Retired">Retired</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="brand" class="form-label">Brand</label>
+                            <input type="text" class="form-control" id="brand" name="brand" placeholder="Dell" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="model" class="form-label">Model</label>
+                            <input type="text" class="form-control" id="model" name="model" placeholder="Latitude 5440" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="purchase_date" class="form-label">Purchase Date</label>
+                            <input type="date" class="form-control" id="purchase_date" name="purchase_date" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-red">Save Asset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Open addAssetModal if URL has parameter action=add
+    const urlParams = new URLSearchParams(window.location.search);
+    if(urlParams.get('action') === 'add') {
+        var myModal = new bootstrap.Modal(document.getElementById('addAssetModal'), {});
+        myModal.show();
+    }
+</script>
+{% endblock %}
